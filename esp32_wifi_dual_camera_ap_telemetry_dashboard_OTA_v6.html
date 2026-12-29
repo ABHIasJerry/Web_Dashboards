@@ -379,8 +379,8 @@
       color: #a9c1de;
       white-space: pre;
     }
-  
-    /* ===== OTA MODAL ===== */
+
+    /* ===== OTA GATEWAY MODAL (LOGIN-GATED ONLY) ===== */
     .ota-backdrop {
       position: fixed;
       inset: 0;
@@ -419,27 +419,14 @@
       border-radius: 8px;
       padding: 8px 10px;
       font-size: 13px;
-    }
-    .ota-progress-wrap {
-      width: 100%;
-      height: 10px;
-      background: #070b12;
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-      display: none;
-    }
-    .ota-progress-bar {
-      height: 100%;
-      width: 0%;
-      background: var(--ok);
-      transition: width 120ms linear;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     .ota-status {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
       color: #bae6fd;
-      min-height: 18px;
+      min-height: 36px;
+      line-height: 1.45;
       word-break: break-word;
     }
     .ota-actions {
@@ -448,81 +435,6 @@
       justify-content: flex-end;
       gap: 8px;
     }
-
-  
-    /* ===== HOVERING MESSAGE PANE (TOOLTIPS) ===== */
-    .btn-tip-wrap {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-    }
-    .hover-pane {
-      position: absolute;
-      top: calc(100% + 10px);
-      right: 0;
-      width: 340px;
-      max-width: 85vw;
-      background: #0f172a;
-      border: 1px solid #38bdf8;
-      border-radius: 10px;
-      padding: 12px 14px;
-      color: var(--text);
-      font-size: 12px;
-      line-height: 1.48;
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.72);
-      z-index: 1000;
-      opacity: 0;
-      visibility: hidden;
-      transform: translateY(-4px);
-      transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
-      pointer-events: none;
-    }
-    .hover-pane::before {
-      content: "";
-      position: absolute;
-      top: -6px;
-      right: 22px;
-      width: 10px;
-      height: 10px;
-      background: #0f172a;
-      border-left: 1px solid #38bdf8;
-      border-top: 1px solid #38bdf8;
-      transform: rotate(45deg);
-    }
-    .btn-tip-wrap:hover .hover-pane,
-    .btn-tip-wrap:focus-within .hover-pane {
-      opacity: 1;
-      visibility: visible;
-      transform: translateY(0);
-    }
-    .hover-pane-title {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--accent);
-      margin-bottom: 6px;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-    }
-    .hover-pane ul {
-      margin: 6px 0 0 0;
-      padding-left: 16px;
-    }
-    .hover-pane li {
-      margin-bottom: 4px;
-      color: #cbd5e1;
-    }
-    .hover-pane li strong {
-      color: var(--text);
-    }
-    .hover-pane code {
-      background: rgba(56, 189, 248, 0.14);
-      color: #bae6fd;
-      padding: 1px 4px;
-      border-radius: 4px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
-    }
-
   </style>
 </head>
 <body>
@@ -530,7 +442,7 @@
     <div class="title">
       <h1>ESP32 | Flight Telemetry Dashboard | BipedOS</h1>
       <div class="sub">MPU6050 PFD • QMC5883L Compass • VL53L0X ToF • u-blox GPS • Optical HUD • Wi-Fi AP Link</div>
-      <div class="sub" style="margin-top: 2px; color: var(--accent);"> 👨‍✈️ Pilot: Abhinaba Ghosh &nbsp;|&nbsp; YOA: 2026-2027 | Rev: 2.0.4[R] | © All Rights Reserved.</div>
+      <div class="sub" style="margin-top: 2px; color: var(--accent);">Pilot: Abhinaba Ghosh  |  YOA: 2026-2027 | Rev: 2.0.4[R] | © All Rights Reserved.</div>
     </div>
     <div class="controls">
       <select id="transportSelect" aria-label="Telemetry Transport">
@@ -550,31 +462,8 @@
         <option value="230400">230400 baud</option>
         <option value="460800">460800 baud</option>
       </select>
-      <span class="btn-tip-wrap">
-        <button id="connectBtn" class="primary">Connect AP</button>
-        <div class="hover-pane" role="tooltip">
-          <div class="hover-pane-title">Data Flow Compatibility (192.168.10.7)</div>
-          <div>Kept the existing <code>192.168.10.7</code> data-flow transports intact so telemetry and OTA stay separated by IP + route:</div>
-          <ul>
-            <li><strong>HTTP Poll:</strong> <code>/telemetry</code> polling</li>
-            <li><strong>HTTP Stream:</strong> <code>/stream</code> SSE</li>
-            <li><strong>WebSocket:</strong> <code>ws://:81/ws</code></li>
-            <li><strong>Shared AP:</strong> <code>BipedOS-Telemetry</code></li>
-          </ul>
-        </div>
-      </span>
-      <span class="btn-tip-wrap">
-        <button id="otaBtn">OTA Flash</button>
-        <div class="hover-pane" role="tooltip">
-          <div class="hover-pane-title">OTA Modal Dialog (192.168.10.8)</div>
-          <div>Shared AP: <strong>BipedOS-Telemetry</strong> | Data IP: <code>192.168.10.7</code> | OTA IP: <code>192.168.10.8</code></div>
-          <ul>
-            <li><strong>Configurable OTA Endpoint (IP + Route):</strong> Defaults to <code>192.168.10.8/ota</code> and automatically mirrors custom non-<code>192.168.10.7</code> hosts unless manually edited.</li>
-            <li><strong>Open <code>/ota-login</code> button:</strong> Authenticate via the cookie-based login route before uploading.</li>
-            <li><strong>Upload &amp; Flash:</strong> <code>.bin</code> / <code>.ino.bin</code> file picker, progress bar, status readout, and XHR <code>POST</code> upload (<code>withCredentials = true</code>) that disconnects active Wi-Fi/Serial streams before flashing.</li>
-          </ul>
-        </div>
-      </span>
+      <button id="connectBtn" class="primary">Connect AP</button>
+      <button id="otaBtn" title="Authenticate at /ota-login before flashing">OTA Flash</button>
       <button id="demoBtn">Start Demo</button>
       <button id="csvBtn">Export CSV</button>
     </div>
@@ -603,7 +492,7 @@
           <select id="camSelect" aria-label="Camera Source">
             <option value="">Default Camera</option>
           </select>
-          <input id="ipCamUrlInput" type="text" value="http://192.168.10.8:81/stream" placeholder="IP Cam URL (e.g. http://IP:81/stream)" aria-label="IP Camera URL" style="display:none;" />
+          <input id="ipCamUrlInput" type="text" value="http://192.168.10.7:81/stream" placeholder="IP Cam URL (e.g. http://192.168.10.7:81/stream)" aria-label="IP Camera URL" style="display:none;" />
           <button id="camBtn" class="primary">Start Camera</button>
           <button id="mirrorBtn">Mirror: Off</button>
           <button id="hudToggleBtn">HUD: On</button>
@@ -747,39 +636,37 @@
     </div>
   </div>
 
-
+  <!-- Login-gated OTA Gateway Modal (no direct unauthenticated /ota upload) -->
   <div id="otaModal" class="ota-backdrop" role="dialog" aria-modal="true" aria-labelledby="otaTitle">
     <div class="ota-modal">
       <h3>
-        <span id="otaTitle">BipedOS OTA Firmware Update</span>
+        <span id="otaTitle">BipedOS OTA Gateway</span>
         <button id="otaCloseBtn" style="padding:3px 8px;font-size:12px;">✕</button>
       </h3>
       <div style="font-size:12px;color:var(--muted);line-height:1.45;">
-        Shared AP: <strong style="color:var(--text);">BipedOS-Telemetry</strong> &nbsp;|&nbsp;
-        Data IP: <strong style="color:var(--text);">192.168.10.7</strong> &nbsp;|&nbsp;
-        OTA IP: <strong style="color:var(--accent);">192.168.10.8</strong>
+        Shared AP: <strong style="color:var(--text);">BipedOS-Telemetry</strong>  | 
+        Single IP: <strong style="color:var(--accent);">192.168.10.7</strong>
       </div>
       <div class="ota-field">
-        <label for="otaHostInput">OTA Endpoint (IP + Route)</label>
-        <input id="otaHostInput" type="text" value="192.168.10.8/ota" />
+        <label for="otaLoginRouteInput">Mandatory Login Route</label>
+        <input id="otaLoginRouteInput" type="text" value="http://192.168.10.7/ota-login" readonly />
       </div>
-      <div class="ota-field">
-        <label for="otaFileInput">Compiled Firmware (.ino.bin / .bin)</label>
-        <input id="otaFileInput" type="file" accept=".bin" />
+      <div id="otaStatus" class="ota-status">
+        Firmware flashing requires sign-in at /ota-login first. Direct /ota upload is disabled here.
       </div>
-      <div id="otaProgressWrap" class="ota-progress-wrap">
-        <div id="otaProgressBar" class="ota-progress-bar"></div>
-      </div>
-      <div id="otaStatus" class="ota-status">Ready to upload .ino.bin over Wi-Fi.</div>
       <div class="ota-actions">
-        <button id="otaLoginBtn">Open /ota-login</button>
-        <button id="otaUploadBtn" class="primary">Upload &amp; Flash</button>
+        <button id="otaLogoutFirstBtn">Logout (/ota-logout)</button>
+        <button id="otaLoginBtn" class="primary">Continue to /ota-login</button>
       </div>
     </div>
   </div>
 
   <script>
     document.addEventListener('DOMContentLoaded', () => {
+      const SINGLE_IP = '192.168.10.7';
+      const OTA_LOGIN_ROUTE = `http://${SINGLE_IP}/ota-login`;
+      const OTA_LOGOUT_ROUTE = `http://${SINGLE_IP}/ota-logout`;
+
       const statusBanner = document.getElementById('statusBanner');
       function showBanner(msg, type = 'info') {
         if (!statusBanner) return;
@@ -844,7 +731,6 @@
         const lampTemp  = document.getElementById('lampTemp');
         const annAlerts = document.getElementById('annAlerts');
 
-        // ===== REAR AIRCRAFT STROBE / BEACON MONITOR =====
         const acLeftNav       = document.getElementById('acLeftNav');
         const acRightNav      = document.getElementById('acRightNav');
         const acLeftStrobe    = document.getElementById('acLeftStrobe');
@@ -861,7 +747,6 @@
         const waveCtx = document.getElementById('waveCanvas').getContext('2d');
         const gpsCtx  = document.getElementById('gpsCanvas').getContext('2d');
 
-        // Declare ALL transport/runtime state BEFORE render() is ever called (fixes TDZ ReferenceError)
         let port = null;
         let reader = null;
         let keepReading = false;
@@ -952,7 +837,7 @@
         }
 
         if (!('serial' in navigator)) {
-          showBanner('Web Serial unavailable; Wi-Fi AP (HTTP Poll /telemetry) is ready for 192.168.10.7.', 'info');
+          showBanner(`Web Serial unavailable; Wi-Fi AP (HTTP Poll /telemetry) is ready for ${SINGLE_IP}.`, 'info');
         }
 
         function pushLog(line) {
@@ -1052,7 +937,6 @@
           dirty = true;
         }
 
-        // ===== WEBCAM / OPTICAL TARGETING HUD =====
         function resizeHudCanvas() {
           const rect = videoStage.getBoundingClientRect();
           const dpr = window.devicePixelRatio || 1;
@@ -1268,7 +1152,7 @@
         function startIpCamera() {
           let url = (ipCamUrlInput.value || '').trim();
           if (!url) {
-            showBanner('Enter an IP Camera stream URL (e.g. http://192.168.10.8:81/stream).', 'error');
+            showBanner(`Enter an IP Camera stream URL (e.g. http://${SINGLE_IP}:81/stream).`, 'error');
             return;
           }
           if (!/^https?:\/\//i.test(url)) {
@@ -1371,7 +1255,6 @@
         populateCameras();
         window.addEventListener('resize', () => { dirty = true; });
 
-        // ===== GLASS-COCKPIT PFD ATTITUDE INDICATOR =====
         function drawAttitude(rollDeg, pitchDeg) {
           const ctx = attCtx;
           const w = ctx.canvas.width;
@@ -1382,7 +1265,6 @@
 
           ctx.save();
           ctx.clearRect(0, 0, w, h);
-
           ctx.beginPath();
           ctx.roundRect(0, 0, w, h, 18);
           ctx.clip();
@@ -1526,7 +1408,6 @@
           ctx.restore();
         }
 
-        // ===== COMPASS =====
         function drawCompass(hdgDeg, hasMag) {
           const ctx = cmpCtx;
           const w = ctx.canvas.width;
@@ -1536,7 +1417,6 @@
           const r = Math.min(w, h) * 0.42;
 
           ctx.clearRect(0, 0, w, h);
-
           ctx.strokeStyle = '#2c3d59';
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -1585,7 +1465,6 @@
           ctx.fillText(hasMag ? `${hdgDeg.toFixed(1)}°` : 'N/A', cx, cy);
         }
 
-        // ===== VL53L0X ToF GAUGE =====
         function drawToF(tofMm, text) {
           const ctx = tofCtx;
           const w = ctx.canvas.width;
@@ -1596,7 +1475,6 @@
           const maxMm = 2000;
 
           ctx.clearRect(0, 0, w, h);
-
           ctx.strokeStyle = '#1e2a3f';
           ctx.lineWidth = 18;
           ctx.lineCap = 'round';
@@ -1624,7 +1502,6 @@
           ctx.fillText('2000 mm', cx + r, cy + 16);
         }
 
-        // ===== IMU WAVEFORM =====
         function drawWave() {
           const ctx = waveCtx;
           const w = ctx.canvas.width;
@@ -1660,7 +1537,6 @@
           plot('az', '#38bdf8');
         }
 
-        // ===== GPS TRACK PLOT =====
         function drawGps() {
           const ctx = gpsCtx;
           const w = ctx.canvas.width;
@@ -1713,7 +1589,6 @@
           ctx.fill();
         }
 
-        // ===== AVIONICS ANNUNCIATOR =====
         function setLamp(el, level) {
           el.className = level ? `ann-lamp ${level}` : 'ann-lamp';
         }
@@ -1807,7 +1682,6 @@
             : 'ALL SYSTEMS NOMINAL — NO ACTIVE WARNINGS';
         }
 
-        // ===== RENDER LOOP =====
         function render() {
           updateStrobeLights(performance.now());
           drawTargetingHud();
@@ -1856,10 +1730,9 @@
           requestAnimationFrame(render);
         }
 
-        // ===== TELEMETRY TRANSPORT (WI-FI AP OVER IP + WEB SERIAL) =====
         function normalizeApEndpoint(rawInput, proto) {
           let host = (rawInput || '').trim();
-          if (!host) throw new Error('Enter an Access Point IP address or hostname (e.g. 192.168.10.7).');
+          if (!host) host = SINGLE_IP;
           host = host.replace(/^https?:\/\//i, '').replace(/^wss?:\/\//i, '');
           const slashIdx = host.indexOf('/');
           const baseHost = slashIdx >= 0 ? host.slice(0, slashIdx) : host;
@@ -1954,63 +1827,25 @@
           syncTransportUi();
         });
 
-        // ===== OTA FIRMWARE UPDATE FLOW (IP + ROUTE) =====
-        const otaBtn          = document.getElementById('otaBtn');
-        const otaModal        = document.getElementById('otaModal');
-        const otaCloseBtn     = document.getElementById('otaCloseBtn');
-        const otaHostInput    = document.getElementById('otaHostInput');
-        const otaFileInput    = document.getElementById('otaFileInput');
-        const otaProgressWrap = document.getElementById('otaProgressWrap');
-        const otaProgressBar  = document.getElementById('otaProgressBar');
-        const otaStatus       = document.getElementById('otaStatus');
-        const otaLoginBtn     = document.getElementById('otaLoginBtn');
-        const otaUploadBtn    = document.getElementById('otaUploadBtn');
-
-        function getOtaBaseHost() {
-          const apVal = (apHostInput.value || '').trim().replace(/^https?:\/\//i, '').split('/')[0];
-          const rawOta = (otaHostInput.value || '').trim().replace(/^https?:\/\//i, '');
-          const otaHost = rawOta.split('/')[0];
-          if (otaHostInput.dataset.manual && otaHost) return otaHost;
-          if (!apVal || apVal === '192.168.10.7') return '192.168.10.8';
-          return apVal;
-        }
-
-        function normalizeOtaUrl(raw, fallbackRoute = '/ota-login') {
-          let v = (raw || '').trim();
-          if (!v) v = `192.168.10.8${fallbackRoute}`;
-          v = v.replace(/^https?:\/\//i, '');
-          const slash = v.indexOf('/');
-          const host = slash >= 0 ? v.slice(0, slash) : v;
-          const route = slash >= 0 ? v.slice(slash) : fallbackRoute;
-          return `http://${host}${route.startsWith('/') ? route : '/' + route}`;
-        }
-
-        function syncOtaHostFromApInput() {
-          const apVal = (apHostInput.value || '').trim();
-          const hostOnly = apVal.replace(/^https?:\/\//i, '').split('/')[0];
-          if (hostOnly === '192.168.10.7') {
-            otaHostInput.value = '192.168.10.8/ota';
-          } else if (hostOnly && !otaHostInput.dataset.manual) {
-            otaHostInput.value = `${hostOnly}/ota`;
-          }
-        }
-
-        otaHostInput.addEventListener('input', () => {
-          otaHostInput.dataset.manual = '1';
-        });
+        // ===== STRICT LOGIN-GATED OTA GATEWAY (SINGLE IP: 192.168.10.7) =====
+        const otaBtn             = document.getElementById('otaBtn');
+        const otaModal           = document.getElementById('otaModal');
+        const otaCloseBtn        = document.getElementById('otaCloseBtn');
+        const otaLoginRouteInput = document.getElementById('otaLoginRouteInput');
+        const otaStatus          = document.getElementById('otaStatus');
+        const otaLogoutFirstBtn  = document.getElementById('otaLogoutFirstBtn');
+        const otaLoginBtn        = document.getElementById('otaLoginBtn');
 
         otaBtn.addEventListener('click', async () => {
-          syncOtaHostFromApInput();
-          if (wifiActive) await disconnectWifi();
-          if (port) await disconnectSerial();
-          const host = getOtaBaseHost();
-          const loginUrl = `http://${host}/ota-login`;
-          showBanner(`Opening OTA login page: ${loginUrl}`, 'info');
-          const win = window.open(loginUrl, '_blank', 'noopener');
-          if (!win) {
-            otaStatus.textContent = `Popup blocked. Open ${loginUrl} or use the modal below.`;
-            otaModal.classList.add('open');
-          }
+          apHostInput.value = SINGLE_IP;
+          otaLoginRouteInput.value = OTA_LOGIN_ROUTE;
+          try { if (wifiActive) await disconnectWifi(); } catch (_) {}
+          try { if (port) await disconnectSerial(); } catch (_) {}
+          stopDemo();
+
+          otaStatus.textContent = `Telemetry link paused. Sign in at ${OTA_LOGIN_ROUTE} to access /ota.`;
+          otaModal.classList.add('open');
+          showBanner(`OTA requires login at ${OTA_LOGIN_ROUTE}`, 'info');
         });
 
         otaCloseBtn.addEventListener('click', () => {
@@ -2021,65 +1856,14 @@
           if (e.target === otaModal) otaModal.classList.remove('open');
         });
 
-        otaLoginBtn.addEventListener('click', () => {
-          const host = getOtaBaseHost();
-          window.open(`http://${host}/ota-login`, '_blank', 'noopener');
+        otaLogoutFirstBtn.addEventListener('click', () => {
+          window.open(OTA_LOGOUT_ROUTE, '_blank', 'noopener');
+          otaStatus.textContent = `Session cleared via /ota-logout. Click "Continue to /ota-login" to sign in.`;
         });
 
-        otaUploadBtn.addEventListener('click', async () => {
-          const file = otaFileInput.files && otaFileInput.files[0];
-          if (!file) {
-            otaStatus.textContent = 'Select a compiled .ino.bin file first.';
-            return;
-          }
-          const url = normalizeOtaUrl(otaHostInput.value, '/ota');
-          if (wifiActive) await disconnectWifi();
-          if (port) await disconnectSerial();
-
-          otaProgressWrap.style.display = 'block';
-          otaProgressBar.style.width = '0%';
-          otaProgressBar.style.background = '#22c55e';
-          otaStatus.textContent = `Uploading ${file.name} to ${url}...`;
-          showBanner(`OTA upload started -> ${url}`, 'info');
-
-          const fd = new FormData();
-          fd.append('update', file);
-
-          const xhr = new XMLHttpRequest();
-          xhr.open('POST', url, true);
-          xhr.withCredentials = true;
-
-          xhr.upload.addEventListener('progress', (ev) => {
-            if (ev.lengthComputable) {
-              const pct = Math.round((ev.loaded / ev.total) * 100);
-              otaProgressBar.style.width = `${pct}%`;
-              otaStatus.textContent = `Uploading: ${pct}% (${ev.loaded}/${ev.total} bytes)`;
-            }
-          });
-
-          xhr.onload = () => {
-            if (xhr.status === 200) {
-              otaProgressBar.style.width = '100%';
-              otaStatus.textContent = 'Flash complete! ESP32 rebooting...';
-              showBanner('OTA flash complete! Reconnect to 192.168.10.7 after reboot.', 'ok');
-            } else if (xhr.status === 401) {
-              otaProgressBar.style.background = '#ef4444';
-              otaStatus.textContent = 'Unauthorized (401). Click "Open /ota-login" first.';
-              showBanner('OTA 401 Unauthorized — authenticate via /ota-login.', 'error');
-            } else {
-              otaProgressBar.style.background = '#ef4444';
-              otaStatus.textContent = `OTA failed (HTTP ${xhr.status}): ${xhr.responseText || 'error'}`;
-              showBanner(`OTA failed (HTTP ${xhr.status}).`, 'error');
-            }
-          };
-
-          xhr.onerror = () => {
-            otaProgressBar.style.background = '#ef4444';
-            otaStatus.textContent = 'Network/CORS error during OTA upload.';
-            showBanner('OTA upload failed due to network or cookie/CORS restriction.', 'error');
-          };
-
-          xhr.send(fd);
+        otaLoginBtn.addEventListener('click', () => {
+          window.open(OTA_LOGIN_ROUTE, '_blank', 'noopener');
+          otaStatus.textContent = `Opened ${OTA_LOGIN_ROUTE}. Authenticate there to reach /ota.`;
         });
 
         async function disconnectWifi() {
@@ -2107,8 +1891,9 @@
         }
 
         async function connectWifiAp() {
+          apHostInput.value = SINGLE_IP;
           const proto = wifiProtoSelect.value;
-          const url = normalizeApEndpoint(apHostInput.value, proto);
+          const url = normalizeApEndpoint(SINGLE_IP, proto);
 
           if (proto === 'ws') {
             await new Promise((resolve, reject) => {
@@ -2121,7 +1906,7 @@
                 connectBtn.textContent = 'Disconnect AP';
                 connectBtn.classList.remove('primary');
                 connectBtn.classList.add('danger');
-                statConn.textContent = `AP WS (${apHostInput.value.trim()})`;
+                statConn.textContent = `AP WS (${SINGLE_IP})`;
                 showBanner(`Connected to AP WebSocket: ${url}`, 'ok');
                 dirty = true;
                 settled = true;
@@ -2154,7 +1939,7 @@
             connectBtn.textContent = 'Disconnect AP';
             connectBtn.classList.remove('primary');
             connectBtn.classList.add('danger');
-            statConn.textContent = `AP Stream (${apHostInput.value.trim()})`;
+            statConn.textContent = `AP Stream (${SINGLE_IP})`;
             showBanner(`Streaming telemetry from ${url}`, 'ok');
             dirty = true;
 
@@ -2181,12 +1966,11 @@
             return;
           }
 
-          // HTTP polling (/telemetry)
           wifiActive = true;
           connectBtn.textContent = 'Disconnect AP';
           connectBtn.classList.remove('primary');
           connectBtn.classList.add('danger');
-          statConn.textContent = `AP Poll (${apHostInput.value.trim()})`;
+          statConn.textContent = `AP Poll (${SINGLE_IP})`;
           showBanner(`Polling telemetry from ${url} (10 Hz).`, 'ok');
           dirty = true;
 
@@ -2298,7 +2082,6 @@
           }
         });
 
-        // ===== DEMO SIMULATOR =====
         function stopDemo() {
           if (demoTimer) {
             clearInterval(demoTimer);
@@ -2348,7 +2131,6 @@
           }, 100);
         });
 
-        // ===== LOG & CSV CONTROLS =====
         pauseLogBtn.addEventListener('click', () => {
           logPaused = !logPaused;
           pauseLogBtn.textContent = logPaused ? 'Resume Log' : 'Pause Log';
