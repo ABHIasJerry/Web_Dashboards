@@ -1,0 +1,2055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 Flight Telemetry Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #121926;
+      --border: #223047;
+      --text: #e6eef8;
+      --muted: #8ea0b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+    }
+
+    .title h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.3px;
+    }
+    .title .sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    input[type="text"] {
+      background: #1a2436;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      width: 175px;
+    }
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    button, select {
+      background: #1a2436;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      font-weight: 600;
+    }
+    button.danger {
+      background: #991b1b;
+      border-color: #ef4444;
+    }
+
+    #statusBanner {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: #172033;
+    }
+    #statusBanner.error {
+      display: block;
+      border-color: var(--err);
+      background: rgba(239, 68, 68, 0.14);
+      color: #fecaca;
+    }
+    #statusBanner.info {
+      display: block;
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      color: #bae6fd;
+    }
+    #statusBanner.ok {
+      display: block;
+      border-color: var(--ok);
+      background: rgba(34, 197, 94, 0.12);
+      color: #bbf7d0;
+    }
+
+    .stats-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      padding: 8px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .stats-bar strong { color: var(--text); font-family: monospace; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .canvas-wrap {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+    }
+    canvas {
+      max-width: 100%;
+      border-radius: 8px;
+      background: #0a0f18;
+    }
+
+    .pfd-bezel {
+      background: linear-gradient(145deg, #1b2230, #0d1119);
+      border: 2px solid #2e3a4f;
+      border-radius: 16px;
+      padding: 8px;
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7), 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    /* ===== VIDEO TARGETING PANEL ===== */
+    .video-card {
+      grid-column: 1 / -1;
+    }
+    .video-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .video-controls button, .video-controls select {
+      padding: 4px 10px;
+      font-size: 11px;
+    }
+    .video-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 460px;
+      background: #05080f;
+      border: 1px solid #223047;
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #webcamVideo {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    #webcamVideo.mirrored, #ipCamImg.mirrored {
+      transform: scaleX(-1);
+    }
+    #ipCamImg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+    #ipCamUrlInput {
+      width: 210px;
+      padding: 4px 8px;
+      font-size: 11px;
+    }
+    #hudCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      background: transparent;
+      border-radius: 0;
+    }
+    #videoPlaceholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      text-align: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, #0e1726 0%, #05080f 100%);
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      font-size: 12px;
+    }
+    .kv {
+      background: #0d1320;
+      border: 1px solid #1e2a3f;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-family: monospace;
+    }
+    .kv span { color: var(--muted); display: block; font-size: 10px; font-family: sans-serif; }
+
+    .annunciator-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .ann-lamp {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid #1e2a3f;
+      background: #0d1320;
+      color: var(--muted);
+    }
+    .ann-lamp .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #334155;
+    }
+    .ann-lamp.ok {
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #bbf7d0;
+    }
+    .ann-lamp.ok .dot { background: #22c55e; box-shadow: 0 0 6px #22c55e; }
+    .ann-lamp.warn {
+      border-color: rgba(245, 158, 11, 0.65);
+      background: rgba(245, 158, 11, 0.14);
+      color: #fde68a;
+    }
+    .ann-lamp.warn .dot { background: #f59e0b; box-shadow: 0 0 6px #f59e0b; }
+    .ann-lamp.crit {
+      border-color: rgba(239, 68, 68, 0.75);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fecaca;
+    }
+    .ann-lamp.crit .dot { background: #ef4444; box-shadow: 0 0 6px #ef4444; }
+    #annAlerts {
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #93c5fd;
+      min-height: 54px;
+      max-height: 68px;
+      overflow-y: auto;
+      line-height: 1.45;
+    }
+
+    /* ===== REAR AIRCRAFT STROBE / BEACON MONITOR ===== */
+    .strobe-panel {
+      margin-top: 4px;
+      padding: 10px 12px;
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .strobe-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.6px;
+    }
+    .strobe-mode-btn {
+      padding: 2px 8px;
+      font-size: 10px;
+      border-radius: 4px;
+    }
+    .aircraft-rear {
+      width: 100%;
+      height: 92px;
+      display: block;
+    }
+    .ac-light {
+      transition: opacity 0.04s linear, filter 0.04s linear;
+      opacity: 0.18;
+    }
+    .ac-light.on {
+      opacity: 1;
+    }
+    .ac-red.on   { filter: drop-shadow(0 0 8px #ef4444) drop-shadow(0 0 16px #ef4444); }
+    .ac-green.on { filter: drop-shadow(0 0 8px #22c55e) drop-shadow(0 0 16px #22c55e); }
+    .ac-white.on { filter: drop-shadow(0 0 8px #f8fafc) drop-shadow(0 0 18px #38bdf8); }
+
+    .log-card {
+      grid-column: 1 / -1;
+    }
+    #logBox {
+      height: 160px;
+      overflow-y: auto;
+      background: #070b12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #a9c1de;
+      white-space: pre;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <h1>ESP32 | Flight Telemetry Dashboard | BipedOS</h1>
+      <div class="sub">MPU6050 PFD • QMC5883L Compass • VL53L0X ToF • u-blox GPS • Optical HUD • Wi-Fi AP Link</div>
+      <div class="sub" style="margin-top: 2px; color: var(--accent);"> 👨‍✈️ Pilot: Abhinaba Ghosh &nbsp;|&nbsp; YOA: 2026-2027 | Rev: 2.0.4[R] | © All Rights Reserved.</div>
+    </div>
+    <div class="controls">
+      <select id="transportSelect" aria-label="Telemetry Transport">
+        <option value="wifi" selected>Wi-Fi AP (IP)</option>
+        <option value="serial">Web Serial</option>
+      </select>
+      <input id="apHostInput" type="text" value="192.168.10.7" placeholder="AP IP (e.g. 192.168.10.7)" aria-label="Access Point IP Address" />
+      <select id="wifiProtoSelect" aria-label="Wi-Fi Protocol">
+        <option value="poll" selected>HTTP Poll (/telemetry)</option>
+        <option value="sse">HTTP Stream (/stream)</option>
+        <option value="ws">WebSocket (ws://:81/ws)</option>
+      </select>
+      <select id="baudSelect" aria-label="Baud Rate" style="display:none;">
+        <option value="115200" selected>115200 baud</option>
+        <option value="9600">9600 baud</option>
+        <option value="57600">57600 baud</option>
+        <option value="230400">230400 baud</option>
+        <option value="460800">460800 baud</option>
+      </select>
+      <button id="connectBtn" class="primary">Connect AP</button>
+      <button id="demoBtn">Start Demo</button>
+      <button id="csvBtn">Export CSV</button>
+    </div>
+  </header>
+
+  <div id="statusBanner" role="status"></div>
+
+  <div class="stats-bar">
+    <div>Status: <strong id="statConn">Disconnected</strong></div>
+    <div>Rate: <strong id="statHz">0.0 Hz</strong></div>
+    <div>Interval: <strong id="statDt">-- ms</strong></div>
+    <div>Packets: <strong id="statCount">0</strong></div>
+    <div>Temp: <strong id="statTemp">-- °C</strong></div>
+  </div>
+
+  <div class="grid">
+    <!-- 0. Optical Targeting HUD / Webcam Panel -->
+    <div class="card video-card">
+      <h2>
+        <span>Optical Feed & Targeting HUD (Webcam)</span>
+        <span class="video-controls">
+          <select id="camSourceMode" aria-label="Camera Input Mode">
+            <option value="webcam" selected>Integrated / USB Webcam</option>
+            <option value="ip">IP Camera (MJPEG / HTTP)</option>
+          </select>
+          <select id="camSelect" aria-label="Camera Source">
+            <option value="">Default Camera</option>
+          </select>
+          <input id="ipCamUrlInput" type="text" value="http://192.168.10.8:81/stream" placeholder="IP Cam URL (e.g. http://IP:81/stream)" aria-label="IP Camera URL" style="display:none;" />
+          <button id="camBtn" class="primary">Start Camera</button>
+          <button id="mirrorBtn">Mirror: Off</button>
+          <button id="hudToggleBtn">HUD: On</button>
+        </span>
+      </h2>
+      <div class="video-stage" id="videoStage">
+        <video id="webcamVideo" autoplay playsinline muted></video>
+        <img id="ipCamImg" alt="IP Camera Feed" />
+        <div id="videoPlaceholder">
+          <div style="color:#38bdf8;font-weight:700;">OPTICAL SENSOR STANDBY</div>
+          <div>Click "Start Camera" to enable webcam feed with live telemetry HUD overlay.</div>
+        </div>
+        <canvas id="hudCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- 1. Glass-Cockpit PFD Attitude Indicator -->
+    <div class="card">
+      <h2>
+        <span>Attitude / Tilt (MPU6050)</span>
+        <span id="pfdModeLabel" style="color:#38bdf8;font-size:11px;">PFD</span>
+      </h2>
+      <div class="canvas-wrap">
+        <div class="pfd-bezel">
+          <canvas id="attitudeCanvas" width="300" height="270"></canvas>
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv"><span>ACCEL (g)</span><div id="valAccelG">0.00, 0.00, 0.00</div></div>
+        <div class="kv"><span>GYRO (°/s)</span><div id="valGyro">0.0, 0.0, 0.0</div></div>
+      </div>
+    </div>
+
+    <!-- 2. Compass -->
+    <div class="card">
+      <h2>
+        <span>Heading / Compass (QMC5883L)</span>
+        <span id="valHdgBadge" style="color:#f59e0b;">---°</span>
+      </h2>
+      <div class="canvas-wrap">
+        <canvas id="compassCanvas" width="270" height="270"></canvas>
+      </div>
+      <div class="kv-grid">
+        <div class="kv"><span>MAG (µT)</span><div id="valMag">0.0, 0.0, 0.0</div></div>
+        <div class="kv"><span>HEADING</span><div id="valHdg">0.0°</div></div>
+      </div>
+    </div>
+
+    <!-- 3. VL53L0X ToF Distance Gauge -->
+    <div class="card">
+      <h2>
+        <span>Time-of-Flight (VL53L0X)</span>
+        <span id="valTofBadge" style="color:#22c55e;">-- mm</span>
+      </h2>
+      <div class="canvas-wrap">
+        <canvas id="tofCanvas" width="300" height="160"></canvas>
+      </div>
+      <div class="kv-grid">
+        <div class="kv"><span>DISTANCE</span><div id="valTof">-- mm</div></div>
+        <div class="kv"><span>RANGE STATUS</span><div id="valTofStatus">Waiting</div></div>
+      </div>
+    </div>
+
+    <!-- 4. Scrolling IMU Waveform -->
+    <div class="card">
+      <h2><span>IMU Acceleration Waveform (g)</span></h2>
+      <div class="canvas-wrap">
+        <canvas id="waveCanvas" width="340" height="180"></canvas>
+      </div>
+      <div style="font-size:11px;color:var(--muted);display:flex;gap:12px;">
+        <span style="color:#ef4444;">■ Ax</span>
+        <span style="color:#22c55e;">■ Ay</span>
+        <span style="color:#38bdf8;">■ Az</span>
+      </div>
+    </div>
+
+    <!-- 5. GPS Track Plot -->
+    <div class="card">
+      <h2>
+        <span>GPS Position & Track (u-blox)</span>
+        <span id="valSatsBadge" style="color:#8ea0b8;">Sats: 0</span>
+      </h2>
+      <div class="canvas-wrap">
+        <canvas id="gpsCanvas" width="300" height="180"></canvas>
+      </div>
+      <div class="kv-grid">
+        <div class="kv"><span>LAT / LNG</span><div id="valGps">Waiting for fix</div></div>
+        <div class="kv"><span>ALT / SPD / UTC</span><div id="valGpsMeta">--</div></div>
+      </div>
+    </div>
+
+    <!-- 6. Avionics Annunciator & Systems Status -->
+    <div class="card">
+      <h2>
+        <span>Systems / Annunciator</span>
+        <span id="masterStatusBadge" style="color:#8ea0b8;font-size:11px;">STANDBY</span>
+      </h2>
+      <div class="annunciator-grid">
+        <div class="ann-lamp" id="lampMpu"><span>MPU6050 IMU</span><span class="dot"></span></div>
+        <div class="ann-lamp" id="lampMag"><span>QMC5883L MAG</span><span class="dot"></span></div>
+        <div class="ann-lamp" id="lampTof"><span>VL53L0X TOF</span><span class="dot"></span></div>
+        <div class="ann-lamp" id="lampGps"><span>UBLOX GPS</span><span class="dot"></span></div>
+        <div class="ann-lamp" id="lampLink"><span>UART / WI-FI</span><span class="dot"></span></div>
+        <div class="ann-lamp" id="lampTemp"><span>IMU TEMP</span><span class="dot"></span></div>
+      </div>
+      <div id="annAlerts">SYS READY — CONNECT AP, SERIAL, OR START DEMO</div>
+      <div class="strobe-panel">
+        <div class="strobe-header">
+          <span>REAR STROBE / BEACON MONITOR</span>
+          <span style="display:flex;align-items:center;gap:6px;">
+            <strong id="strobeModeBadge" style="color:#22c55e;">NORMAL</strong>
+            <button id="strobeToggleBtn" class="strobe-mode-btn">AUTO</button>
+          </span>
+        </div>
+        <svg class="aircraft-rear" viewBox="0 0 260 92" aria-label="Aircraft rear view strobe indicator">
+          <path d="M 130 46 L 18 54 L 18 59 L 130 56 L 242 59 L 242 54 Z" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+          <path d="M 130 44 L 84 48 L 84 52 L 130 50 L 176 52 L 176 48 Z" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+          <path d="M 126 48 L 128 14 L 132 14 L 134 48 Z" fill="#253347" stroke="#334155" stroke-width="1"/>
+          <ellipse cx="130" cy="48" rx="14" ry="12" fill="#253347" stroke="#475569" stroke-width="1.2"/>
+          <circle id="acLeftNav" class="ac-light ac-red on" cx="18" cy="56.5" r="4" fill="#ef4444"/>
+          <circle id="acLeftStrobe" class="ac-light ac-white" cx="24" cy="56.5" r="3.2" fill="#f8fafc"/>
+          <circle id="acRightNav" class="ac-light ac-green on" cx="242" cy="56.5" r="4" fill="#22c55e"/>
+          <circle id="acRightStrobe" class="ac-light ac-white" cx="236" cy="56.5" r="3.2" fill="#f8fafc"/>
+          <circle id="acTailStrobe" class="ac-light ac-white" cx="130" cy="14" r="4" fill="#f8fafc"/>
+          <circle id="acTopBeacon" class="ac-light ac-red" cx="130" cy="35" r="3.6" fill="#ef4444"/>
+          <circle id="acBotBeacon" class="ac-light ac-red" cx="130" cy="62" r="3.6" fill="#ef4444"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Serial / Telemetry Log Ring Buffer -->
+    <div class="card log-card">
+      <h2>
+        <span>Raw Telemetry Log (last 120 lines)</span>
+        <span style="display:flex;gap:6px;">
+          <button id="pauseLogBtn" style="padding:3px 8px;font-size:11px;">Pause Log</button>
+          <button id="clearLogBtn" style="padding:3px 8px;font-size:11px;">Clear</button>
+        </span>
+      </h2>
+      <div id="logBox"></div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const statusBanner = document.getElementById('statusBanner');
+      function showBanner(msg, type = 'info') {
+        if (!statusBanner) return;
+        statusBanner.textContent = msg;
+        statusBanner.className = type;
+      }
+      function clearBanner() {
+        if (!statusBanner) return;
+        statusBanner.className = '';
+        statusBanner.textContent = '';
+      }
+
+      try {
+        const transportSelect = document.getElementById('transportSelect');
+        const apHostInput     = document.getElementById('apHostInput');
+        const wifiProtoSelect = document.getElementById('wifiProtoSelect');
+        const connectBtn      = document.getElementById('connectBtn');
+        const demoBtn         = document.getElementById('demoBtn');
+        const csvBtn          = document.getElementById('csvBtn');
+        const baudSelect      = document.getElementById('baudSelect');
+        const pauseLogBtn     = document.getElementById('pauseLogBtn');
+        const clearLogBtn     = document.getElementById('clearLogBtn');
+        const logBox          = document.getElementById('logBox');
+
+        const camBtn           = document.getElementById('camBtn');
+        const camSourceMode    = document.getElementById('camSourceMode');
+        const camSelect        = document.getElementById('camSelect');
+        const ipCamUrlInput    = document.getElementById('ipCamUrlInput');
+        const mirrorBtn        = document.getElementById('mirrorBtn');
+        const hudToggleBtn     = document.getElementById('hudToggleBtn');
+        const webcamVideo      = document.getElementById('webcamVideo');
+        const ipCamImg         = document.getElementById('ipCamImg');
+        const videoPlaceholder = document.getElementById('videoPlaceholder');
+        const videoStage       = document.getElementById('videoStage');
+        const hudCanvas        = document.getElementById('hudCanvas');
+        const hudCtx           = hudCanvas.getContext('2d');
+
+        const statConn  = document.getElementById('statConn');
+        const statHz    = document.getElementById('statHz');
+        const statDt    = document.getElementById('statDt');
+        const statCount = document.getElementById('statCount');
+        const statTemp  = document.getElementById('statTemp');
+
+        const valAccelG    = document.getElementById('valAccelG');
+        const valGyro      = document.getElementById('valGyro');
+        const valMag       = document.getElementById('valMag');
+        const valHdg       = document.getElementById('valHdg');
+        const valHdgBadge  = document.getElementById('valHdgBadge');
+        const valTof       = document.getElementById('valTof');
+        const valTofBadge  = document.getElementById('valTofBadge');
+        const valTofStatus = document.getElementById('valTofStatus');
+        const valGps       = document.getElementById('valGps');
+        const valGpsMeta   = document.getElementById('valGpsMeta');
+        const valSatsBadge = document.getElementById('valSatsBadge');
+
+        const masterStatusBadge = document.getElementById('masterStatusBadge');
+        const lampMpu   = document.getElementById('lampMpu');
+        const lampMag   = document.getElementById('lampMag');
+        const lampTof   = document.getElementById('lampTof');
+        const lampGps   = document.getElementById('lampGps');
+        const lampLink  = document.getElementById('lampLink');
+        const lampTemp  = document.getElementById('lampTemp');
+        const annAlerts = document.getElementById('annAlerts');
+
+        // ===== REAR AIRCRAFT STROBE / BEACON MONITOR =====
+        const acLeftNav       = document.getElementById('acLeftNav');
+        const acRightNav      = document.getElementById('acRightNav');
+        const acLeftStrobe    = document.getElementById('acLeftStrobe');
+        const acRightStrobe   = document.getElementById('acRightStrobe');
+        const acTailStrobe    = document.getElementById('acTailStrobe');
+        const acTopBeacon     = document.getElementById('acTopBeacon');
+        const acBotBeacon     = document.getElementById('acBotBeacon');
+        const strobeModeBadge = document.getElementById('strobeModeBadge');
+        const strobeToggleBtn = document.getElementById('strobeToggleBtn');
+
+        const attCtx  = document.getElementById('attitudeCanvas').getContext('2d');
+        const cmpCtx  = document.getElementById('compassCanvas').getContext('2d');
+        const tofCtx  = document.getElementById('tofCanvas').getContext('2d');
+        const waveCtx = document.getElementById('waveCanvas').getContext('2d');
+        const gpsCtx  = document.getElementById('gpsCanvas').getContext('2d');
+
+        // Declare ALL transport/runtime state BEFORE render() is ever called (fixes TDZ ReferenceError)
+        let port = null;
+        let reader = null;
+        let keepReading = false;
+        let demoTimer = null;
+        let logPaused = false;
+        let logDirty = false;
+        let dirty = true;
+
+        let wifiSocket = null;
+        let wifiAbortController = null;
+        let wifiPollTimer = null;
+        let wifiActive = false;
+
+        let mediaStream = null;
+        let ipCamActive = false;
+        let hudEnabled = true;
+        let isMirrored = false;
+
+        const strobeModes = ['AUTO', 'NORMAL', 'ALERT', 'STEALTH'];
+        let strobeOverrideIdx = 0;
+
+        strobeToggleBtn.addEventListener('click', () => {
+          strobeOverrideIdx = (strobeOverrideIdx + 1) % strobeModes.length;
+          strobeToggleBtn.textContent = strobeModes[strobeOverrideIdx];
+        });
+
+        const MAX_LOG_LINES = 120;
+        const logRing = [];
+        const waveHistory = [];
+        const MAX_WAVE = 100;
+        const gpsTrack = [];
+        const csvRows = ['time_ms,ax_g,ay_g,az_g,gx_dps,gy_dps,gz_dps,temp_c,roll_deg,pitch_deg,mx,my,mz,hdg_deg,tof_mm,lat,lng,alt_m,sats,spd_kmh,utc'];
+
+        let packetCount = 0;
+        let lastPacketTs = 0;
+        let emaDt = 0;
+
+        const state = {
+          ax: 0, ay: 0, az: 1,
+          gx: 0, gy: 0, gz: 0,
+          temp: 25,
+          roll: 0, pitch: 0,
+          mx: 0, my: 0, mz: 0, hdg: 0, hasMag: false,
+          tof: null, tofText: 'Waiting',
+          lat: null, lng: null, alt: 0, sats: 0, spd: 0, utc: '--'
+        };
+
+        function updateStrobeLights(nowMs) {
+          const override = strobeModes[strobeOverrideIdx];
+          let mode = 'NORMAL';
+
+          if (override !== 'AUTO') {
+            mode = override;
+          } else if ((state.tof !== null && state.tof < 300) || Math.abs(state.roll) > 45 || Math.abs(state.pitch) > 35) {
+            mode = 'ALERT';
+          }
+
+          strobeModeBadge.textContent = mode;
+          strobeModeBadge.style.color = mode === 'ALERT' ? '#ef4444' : mode === 'STEALTH' ? '#64748b' : '#22c55e';
+
+          if (mode === 'STEALTH') {
+            [acLeftNav, acRightNav, acLeftStrobe, acRightStrobe, acTailStrobe, acTopBeacon, acBotBeacon]
+              .forEach(el => el.classList.remove('on'));
+            return;
+          }
+
+          acLeftNav.classList.add('on');
+          acRightNav.classList.add('on');
+
+          if (mode === 'ALERT') {
+            const fast = Math.floor(nowMs / 110) % 2 === 0;
+            acLeftStrobe.classList.toggle('on', fast);
+            acRightStrobe.classList.toggle('on', fast);
+            acTailStrobe.classList.toggle('on', fast);
+            acTopBeacon.classList.toggle('on', !fast);
+            acBotBeacon.classList.toggle('on', !fast);
+          } else {
+            const t = nowMs % 1200;
+            const doubleFlash = (t >= 0 && t < 55) || (t >= 110 && t < 165);
+            const beaconOn = (t >= 580 && t < 720);
+
+            acLeftStrobe.classList.toggle('on', doubleFlash);
+            acRightStrobe.classList.toggle('on', doubleFlash);
+            acTailStrobe.classList.toggle('on', doubleFlash);
+            acTopBeacon.classList.toggle('on', beaconOn);
+            acBotBeacon.classList.toggle('on', beaconOn);
+          }
+        }
+
+        if (!('serial' in navigator)) {
+          showBanner('Web Serial unavailable; Wi-Fi AP (HTTP Poll /telemetry) is ready for 192.168.10.7.', 'info');
+        }
+
+        function pushLog(line) {
+          if (logPaused) return;
+          logRing.push(line);
+          if (logRing.length > MAX_LOG_LINES) logRing.shift();
+          logDirty = true;
+        }
+
+        function parseTelemetryLine(line) {
+          const now = performance.now();
+          if (lastPacketTs > 0) {
+            const dt = now - lastPacketTs;
+            emaDt = emaDt === 0 ? dt : emaDt * 0.8 + dt * 0.2;
+          }
+          lastPacketTs = now;
+          packetCount++;
+
+          let m;
+          m = line.match(/Accel\(g\):\s*\[([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)\]/);
+          if (m) {
+            state.ax = parseFloat(m[1]);
+            state.ay = parseFloat(m[2]);
+            state.az = parseFloat(m[3]);
+          }
+
+          m = line.match(/Gyro\(deg\/s\):\s*\[([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)\]/);
+          if (m) {
+            state.gx = parseFloat(m[1]);
+            state.gy = parseFloat(m[2]);
+            state.gz = parseFloat(m[3]);
+          }
+
+          m = line.match(/Temp:\s*([-\d.]+)\s*C/);
+          if (m) state.temp = parseFloat(m[1]);
+
+          m = line.match(/Tilt\(R\/P\):\s*([-\d.]+)\s*\/\s*([-\d.]+)\s*deg/);
+          if (m) {
+            state.roll = parseFloat(m[1]);
+            state.pitch = parseFloat(m[2]);
+          }
+
+          m = line.match(/Mag\(uT\):\s*\[([-\d.]+),\s*([-\d.]+),\s*([-\d.]+)\]\s*\|\s*Hdg:\s*([-\d.]+)/);
+          if (m) {
+            state.mx = parseFloat(m[1]);
+            state.my = parseFloat(m[2]);
+            state.mz = parseFloat(m[3]);
+            state.hdg = parseFloat(m[4]);
+            state.hasMag = true;
+          }
+
+          m = line.match(/ToF:\s*(\d+)\s*mm/);
+          if (m) {
+            state.tof = parseInt(m[1], 10);
+            state.tofText = 'OK';
+          } else if (line.includes('ToF: OutOfRange')) {
+            state.tof = null;
+            state.tofText = 'Out of Range';
+          } else if (line.includes('ToF: N/A')) {
+            state.tof = null;
+            state.tofText = 'N/A';
+          }
+
+          m = line.match(/GPS:\s*([-\d.]+),\s*([-\d.]+)\s*\|\s*Alt:\s*([-\d.]+)m\s*\|\s*Sats:\s*(\d+)\s*\|\s*Spd:\s*([-\d.]+)/);
+          if (m) {
+            state.lat = parseFloat(m[1]);
+            state.lng = parseFloat(m[2]);
+            state.alt = parseFloat(m[3]);
+            state.sats = parseInt(m[4], 10);
+            state.spd = parseFloat(m[5]);
+            if (gpsTrack.length === 0 || Math.abs(gpsTrack[gpsTrack.length - 1].lat - state.lat) > 1e-7 || Math.abs(gpsTrack[gpsTrack.length - 1].lng - state.lng) > 1e-7) {
+              gpsTrack.push({ lat: state.lat, lng: state.lng });
+              if (gpsTrack.length > 200) gpsTrack.shift();
+            }
+          } else {
+            m = line.match(/Sats:\s*(\d+)/);
+            if (m) state.sats = parseInt(m[1], 10);
+          }
+
+          m = line.match(/UTC:\s*(\d{2}:\d{2}:\d{2})/);
+          if (m) state.utc = m[1];
+
+          waveHistory.push({ ax: state.ax, ay: state.ay, az: state.az });
+          if (waveHistory.length > MAX_WAVE) waveHistory.shift();
+
+          csvRows.push([
+            Math.round(now), state.ax, state.ay, state.az,
+            state.gx, state.gy, state.gz, state.temp,
+            state.roll, state.pitch,
+            state.mx, state.my, state.mz, state.hdg,
+            state.tof ?? '', state.lat ?? '', state.lng ?? '',
+            state.alt, state.sats, state.spd, state.utc
+          ].join(','));
+          if (csvRows.length > 5000) csvRows.splice(1, 1);
+
+          pushLog(line);
+          dirty = true;
+        }
+
+        // ===== WEBCAM / OPTICAL TARGETING HUD =====
+        function resizeHudCanvas() {
+          const rect = videoStage.getBoundingClientRect();
+          const dpr = window.devicePixelRatio || 1;
+          const targetW = Math.max(1, Math.round(rect.width * dpr));
+          const targetH = Math.max(1, Math.round(rect.height * dpr));
+          if (hudCanvas.width !== targetW || hudCanvas.height !== targetH) {
+            hudCanvas.width = targetW;
+            hudCanvas.height = targetH;
+          }
+        }
+
+        function drawTargetingHud() {
+          resizeHudCanvas();
+          const ctx = hudCtx;
+          const dpr = window.devicePixelRatio || 1;
+          const w = hudCanvas.width / dpr;
+          const h = hudCanvas.height / dpr;
+
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, w, h);
+
+          if (!hudEnabled) {
+            ctx.restore();
+            return;
+          }
+
+          const isProxAlert = state.tof !== null && state.tof < 300;
+          const hudColor = isProxAlert ? '#ef4444' : '#22c55e';
+          const hudDim   = isProxAlert ? 'rgba(239, 68, 68, 0.45)' : 'rgba(34, 197, 94, 0.45)';
+          const displayPitch = -state.pitch;
+          const cx = w / 2;
+          const cy = h / 2;
+
+          ctx.strokeStyle = hudColor;
+          ctx.fillStyle = hudColor;
+          ctx.lineWidth = 1.6;
+          ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.shadowColor = 'rgba(0,0,0,0.85)';
+          ctx.shadowBlur = 4;
+
+          const box = Math.min(w, h) * 0.24;
+          const corner = Math.max(14, box * 0.25);
+          ctx.beginPath();
+          ctx.moveTo(cx - box / 2, cy - box / 2 + corner);
+          ctx.lineTo(cx - box / 2, cy - box / 2);
+          ctx.lineTo(cx - box / 2 + corner, cy - box / 2);
+          ctx.moveTo(cx + box / 2 - corner, cy - box / 2);
+          ctx.lineTo(cx + box / 2, cy - box / 2);
+          ctx.lineTo(cx + box / 2, cy - box / 2 + corner);
+          ctx.moveTo(cx - box / 2, cy + box / 2 - corner);
+          ctx.lineTo(cx - box / 2, cy + box / 2);
+          ctx.lineTo(cx - box / 2 + corner, cy + box / 2);
+          ctx.moveTo(cx + box / 2 - corner, cy + box / 2);
+          ctx.lineTo(cx + box / 2, cy + box / 2);
+          ctx.lineTo(cx + box / 2, cy + box / 2 - corner);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, cy); ctx.lineTo(cx - 5, cy);
+          ctx.moveTo(cx + 5, cy);  ctx.lineTo(cx + 18, cy);
+          ctx.moveTo(cx, cy - 18); ctx.lineTo(cx, cy - 5);
+          ctx.moveTo(cx, cy + 5);  ctx.lineTo(cx, cy + 18);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+          ctx.fill();
+
+          const m = 14;
+          const oc = 16;
+          ctx.strokeStyle = hudDim;
+          ctx.beginPath();
+          ctx.moveTo(m, m + oc); ctx.lineTo(m, m); ctx.lineTo(m + oc, m);
+          ctx.moveTo(w - m - oc, m); ctx.lineTo(w - m, m); ctx.lineTo(w - m, m + oc);
+          ctx.moveTo(m, h - m - oc); ctx.lineTo(m, h - m); ctx.lineTo(m + oc, h - m);
+          ctx.moveTo(w - m - oc, h - m); ctx.lineTo(w - m, h - m); ctx.lineTo(w - m, h - m - oc);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-state.roll * Math.PI / 180);
+          const pitchPx = Math.max(-60, Math.min(60, -state.pitch * 2.2));
+          ctx.strokeStyle = hudDim;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(-120, pitchPx); ctx.lineTo(-42, pitchPx);
+          ctx.moveTo(42, pitchPx);   ctx.lineTo(120, pitchPx);
+          ctx.stroke();
+          for (const p of [-10, 10]) {
+            const y = pitchPx - p * 2.2;
+            ctx.beginPath();
+            ctx.moveTo(-68, y); ctx.lineTo(-48, y);
+            ctx.moveTo(48, y);  ctx.lineTo(68, y);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          const tapeW = Math.min(280, w * 0.48);
+          const hdg = state.hasMag ? state.hdg : 0;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(cx - tapeW / 2, 16, tapeW, 28);
+          ctx.clip();
+
+          ctx.strokeStyle = hudColor;
+          ctx.fillStyle = hudColor;
+          ctx.textAlign = 'center';
+          const pxPerDeg = 3.2;
+          const baseDeg = Math.floor(hdg / 5) * 5;
+          for (let d = baseDeg - 50; d <= baseDeg + 50; d += 5) {
+            const norm = ((d % 360) + 360) % 360;
+            const x = cx + (d - hdg) * pxPerDeg;
+            const major = norm % 15 === 0;
+            ctx.beginPath();
+            ctx.moveTo(x, 38);
+            ctx.lineTo(x, major ? 28 : 33);
+            ctx.stroke();
+            if (major) {
+              ctx.fillText(String(norm).padStart(3, '0'), x, 25);
+            }
+          }
+          ctx.restore();
+
+          ctx.strokeStyle = hudColor;
+          ctx.beginPath();
+          ctx.moveTo(cx, 39); ctx.lineTo(cx - 5, 46); ctx.lineTo(cx + 5, 46); ctx.closePath();
+          ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.fillText(state.hasMag ? `HDG ${hdg.toFixed(0)}°` : 'HDG ---', cx, 60);
+
+          const tofStr = state.tof !== null ? `${state.tof} mm` : state.tofText.toUpperCase();
+          ctx.textAlign = 'right';
+          ctx.fillText(`RNG: ${tofStr}`, w - 26, cy - 4);
+          ctx.fillText(isProxAlert ? 'STATUS: PROX LOCK' : (state.tof !== null ? 'STATUS: TRACK' : 'STATUS: NO RNG'), w - 26, cy + 12);
+
+          ctx.textAlign = 'left';
+          ctx.fillText(`PIT: ${displayPitch >= 0 ? '+' : ''}${displayPitch.toFixed(1)}°`, 26, cy - 4);
+          ctx.fillText(`ROL: ${state.roll >= 0 ? '+' : ''}${state.roll.toFixed(1)}°`, 26, cy + 12);
+
+          const gpsStr = state.lat !== null
+            ? `GPS ${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}  ALT ${state.alt.toFixed(1)}m  SPD ${state.spd.toFixed(1)}km/h`
+            : `GPS NO FIX (SATS: ${state.sats})`;
+          ctx.textAlign = 'left';
+          ctx.fillText(gpsStr, 26, h - 22);
+          ctx.textAlign = 'right';
+          ctx.fillText(`UTC ${state.utc}  |  ${ipCamActive ? 'LIVE IP CAM' : (mediaStream ? 'LIVE CAM' : 'NO CAM')}`, w - 26, h - 22);
+
+          ctx.textAlign = 'left';
+          ctx.fillText(isProxAlert ? '⚠ TARGET PROXIMITY' : 'OPTICAL HUD ACTIVE', 26, 30);
+          ctx.textAlign = 'right';
+          ctx.fillText(demoTimer ? 'MODE: SIM' : (wifiActive ? 'MODE: AP-WIFI' : (port ? 'MODE: SERIAL' : 'MODE: STBY')), w - 26, 30);
+
+          ctx.restore();
+        }
+
+        async function populateCameras() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+          try {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cams = devices.filter(d => d.kind === 'videoinput');
+            const prev = camSelect.value;
+            camSelect.innerHTML = '';
+            if (cams.length === 0) {
+              const opt = document.createElement('option');
+              opt.value = '';
+              opt.textContent = 'Default Camera';
+              camSelect.appendChild(opt);
+              return;
+            }
+            cams.forEach((c, idx) => {
+              const opt = document.createElement('option');
+              opt.value = c.deviceId;
+              opt.textContent = c.label || `Camera ${idx + 1}`;
+              camSelect.appendChild(opt);
+            });
+            if (prev) camSelect.value = prev;
+          } catch (_) {}
+        }
+
+        function syncCamUi() {
+          const isIp = camSourceMode.value === 'ip';
+          camSelect.style.display = isIp ? 'none' : '';
+          ipCamUrlInput.style.display = isIp ? '' : 'none';
+          if (!mediaStream && !ipCamActive) {
+            camBtn.textContent = isIp ? 'Connect IP Cam' : 'Start Camera';
+          }
+        }
+
+        function stopCamera() {
+          if (mediaStream) {
+            mediaStream.getTracks().forEach(t => t.stop());
+            mediaStream = null;
+          }
+          webcamVideo.srcObject = null;
+          webcamVideo.style.display = 'block';
+
+          if (ipCamActive || ipCamImg.src) {
+            ipCamImg.onload = null;
+            ipCamImg.onerror = null;
+            ipCamImg.removeAttribute('src');
+            ipCamImg.style.display = 'none';
+            ipCamActive = false;
+          }
+
+          videoPlaceholder.style.display = 'flex';
+          camBtn.classList.remove('danger');
+          camBtn.classList.add('primary');
+          syncCamUi();
+          dirty = true;
+        }
+
+        function startIpCamera() {
+          let url = (ipCamUrlInput.value || '').trim();
+          if (!url) {
+            showBanner('Enter an IP Camera stream URL (e.g. http://192.168.10.8:81/stream).', 'error');
+            return;
+          }
+          if (!/^https?:\/\//i.test(url)) {
+            url = 'http://' + url;
+            ipCamUrlInput.value = url;
+          }
+
+          stopCamera();
+          webcamVideo.style.display = 'none';
+          ipCamImg.style.display = 'block';
+          ipCamActive = true;
+          videoPlaceholder.style.display = 'none';
+          camBtn.textContent = 'Disconnect IP Cam';
+          camBtn.classList.remove('primary');
+          camBtn.classList.add('danger');
+          showBanner(`Connecting to IP Camera stream: ${url}`, 'info');
+          dirty = true;
+
+          ipCamImg.onload = () => {
+            if (ipCamActive) {
+              showBanner(`IP Camera connected: ${url}`, 'ok');
+              dirty = true;
+            }
+          };
+          ipCamImg.onerror = () => {
+            if (ipCamActive) {
+              showBanner(`IP Camera failed to load: ${url} (check URL, Wi-Fi subnet, and MJPEG/HTTP stream format)`, 'error');
+              stopCamera();
+            }
+          };
+
+          const sep = url.includes('?') ? '&' : '?';
+          ipCamImg.src = `${url}${sep}_t=${Date.now()}`;
+        }
+
+        async function startCamera() {
+          if (camSourceMode.value === 'ip') {
+            startIpCamera();
+            return;
+          }
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showBanner('Webcam API (getUserMedia) is unavailable in this browser or context. Use Chrome/Edge over HTTPS or localhost.', 'error');
+            return;
+          }
+          stopCamera();
+          webcamVideo.style.display = 'block';
+          ipCamImg.style.display = 'none';
+          const deviceId = camSelect.value;
+          const constraints = {
+            video: deviceId
+              ? { deviceId: { exact: deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+              : { width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          };
+          try {
+            mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+            webcamVideo.srcObject = mediaStream;
+            videoPlaceholder.style.display = 'none';
+            camBtn.textContent = 'Stop Camera';
+            camBtn.classList.remove('primary');
+            camBtn.classList.add('danger');
+            await populateCameras();
+            dirty = true;
+          } catch (err) {
+            const msg = err && err.message ? err.message : String(err);
+            showBanner(`Camera error: ${msg}`, 'error');
+            stopCamera();
+          }
+        }
+
+        camSourceMode.addEventListener('change', () => {
+          stopCamera();
+          syncCamUi();
+        });
+
+        camBtn.addEventListener('click', () => {
+          if (mediaStream || ipCamActive) stopCamera();
+          else startCamera();
+        });
+
+        camSelect.addEventListener('change', () => {
+          if (mediaStream) startCamera();
+        });
+
+        mirrorBtn.addEventListener('click', () => {
+          isMirrored = !isMirrored;
+          webcamVideo.classList.toggle('mirrored', isMirrored);
+          ipCamImg.classList.toggle('mirrored', isMirrored);
+          mirrorBtn.textContent = `Mirror: ${isMirrored ? 'On' : 'Off'}`;
+        });
+
+        syncCamUi();
+
+        hudToggleBtn.addEventListener('click', () => {
+          hudEnabled = !hudEnabled;
+          hudToggleBtn.textContent = `HUD: ${hudEnabled ? 'On' : 'Off'}`;
+          dirty = true;
+        });
+
+        populateCameras();
+        window.addEventListener('resize', () => { dirty = true; });
+
+        // ===== GLASS-COCKPIT PFD ATTITUDE INDICATOR =====
+        function drawAttitude(rollDeg, pitchDeg) {
+          const ctx = attCtx;
+          const w = ctx.canvas.width;
+          const h = ctx.canvas.height;
+          const cx = w / 2;
+          const cy = h / 2;
+          const pxPerDeg = 3.2;
+
+          ctx.save();
+          ctx.clearRect(0, 0, w, h);
+
+          ctx.beginPath();
+          ctx.roundRect(0, 0, w, h, 18);
+          ctx.clip();
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-rollDeg * Math.PI / 180);
+          const clampedPitch = Math.max(-85, Math.min(85, pitchDeg));
+          const pitchOffset = -clampedPitch * pxPerDeg;
+
+          const skyGrad = ctx.createLinearGradient(0, -h, 0, pitchOffset);
+          skyGrad.addColorStop(0, '#0b3d7a');
+          skyGrad.addColorStop(1, '#2582d6');
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(-w * 1.5, -h * 1.8, w * 3, h * 1.8 + pitchOffset);
+
+          const gndGrad = ctx.createLinearGradient(0, pitchOffset, 0, h);
+          gndGrad.addColorStop(0, '#8a5223');
+          gndGrad.addColorStop(1, '#3b210c');
+          ctx.fillStyle = gndGrad;
+          ctx.fillRect(-w * 1.5, pitchOffset, w * 3, h * 1.8);
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-w * 1.5, pitchOffset);
+          ctx.lineTo(w * 1.5, pitchOffset);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.min(w, h) * 0.36, 0, Math.PI * 2);
+          ctx.clip();
+
+          ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 10px ui-monospace, monospace';
+          ctx.textBaseline = 'middle';
+
+          for (let deg = -60; deg <= 60; deg += 5) {
+            if (deg === 0) continue;
+            const y = pitchOffset - deg * pxPerDeg;
+            const isMajor = (deg % 10 === 0);
+            const halfLen = isMajor ? 34 : 16;
+
+            ctx.lineWidth = isMajor ? 1.8 : 1.1;
+            ctx.beginPath();
+            ctx.moveTo(-halfLen, y);
+            ctx.lineTo(halfLen, y);
+            ctx.stroke();
+
+            if (isMajor) {
+              const label = Math.abs(deg).toString();
+              ctx.textAlign = 'right';
+              ctx.fillText(label, -halfLen - 5, y);
+              ctx.textAlign = 'left';
+              ctx.fillText(label, halfLen + 5, y);
+            }
+          }
+          ctx.restore();
+          ctx.restore();
+
+          const arcR = Math.min(w, h) * 0.43;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, arcR, (-150) * Math.PI / 180, (-30) * Math.PI / 180);
+          ctx.stroke();
+
+          const bankTicks = [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60];
+          for (const bt of bankTicks) {
+            const ang = (bt - 90) * Math.PI / 180;
+            const tickLen = (bt === 0 || Math.abs(bt) === 30 || Math.abs(bt) === 60) ? 10 : 6;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * arcR, Math.sin(ang) * arcR);
+            ctx.lineTo(Math.cos(ang) * (arcR - tickLen), Math.sin(ang) * (arcR - tickLen));
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#fbbf24';
+          ctx.beginPath();
+          ctx.moveTo(0, -arcR + 12);
+          ctx.lineTo(-5, -arcR + 2);
+          ctx.lineTo(5, -arcR + 2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.save();
+          ctx.rotate(-rollDeg * Math.PI / 180);
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(0, -arcR - 1);
+          ctx.lineTo(-5, -arcR - 10);
+          ctx.lineTo(5, -arcR - 10);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+          ctx.restore();
+
+          ctx.strokeStyle = '#fbbf24';
+          ctx.fillStyle = '#fbbf24';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(cx - 56, cy);
+          ctx.lineTo(cx - 18, cy);
+          ctx.lineTo(cx - 18, cy + 8);
+          ctx.moveTo(cx + 56, cy);
+          ctx.lineTo(cx + 18, cy);
+          ctx.lineTo(cx + 18, cy + 8);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = 'bold 11px ui-monospace, monospace';
+          ctx.fillStyle = 'rgba(7, 11, 18, 0.78)';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+          ctx.lineWidth = 1;
+
+          ctx.beginPath();
+          ctx.roundRect(8, h - 28, 86, 20, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#e6eef8';
+          ctx.textAlign = 'left';
+          const displayPitch = -pitchDeg;
+          ctx.fillText(`PIT ${displayPitch >= 0 ? '+' : ''}${displayPitch.toFixed(1)}°`, 14, h - 14);
+
+          ctx.fillStyle = 'rgba(7, 11, 18, 0.78)';
+          ctx.beginPath();
+          ctx.roundRect(w - 94, h - 28, 86, 20, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#e6eef8';
+          ctx.textAlign = 'right';
+          ctx.fillText(`ROL ${rollDeg >= 0 ? '+' : ''}${rollDeg.toFixed(1)}°`, w - 14, h - 14);
+
+          ctx.restore();
+        }
+
+        // ===== COMPASS =====
+        function drawCompass(hdgDeg, hasMag) {
+          const ctx = cmpCtx;
+          const w = ctx.canvas.width;
+          const h = ctx.canvas.height;
+          const cx = w / 2;
+          const cy = h / 2;
+          const r = Math.min(w, h) * 0.42;
+
+          ctx.clearRect(0, 0, w, h);
+
+          ctx.strokeStyle = '#2c3d59';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-hdgDeg * Math.PI / 180);
+
+          const cardinals = ['N', 'E', 'S', 'W'];
+          ctx.font = 'bold 14px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          for (let deg = 0; deg < 360; deg += 15) {
+            const ang = (deg - 90) * Math.PI / 180;
+            const isCard = deg % 90 === 0;
+            const inner = isCard ? r - 14 : r - 7;
+            ctx.strokeStyle = deg === 0 ? '#ef4444' : '#64748b';
+            ctx.lineWidth = isCard ? 2 : 1;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+            ctx.lineTo(Math.cos(ang) * inner, Math.sin(ang) * inner);
+            ctx.stroke();
+
+            if (isCard) {
+              ctx.fillStyle = deg === 0 ? '#ef4444' : '#e6eef8';
+              ctx.fillText(cardinals[deg / 90], Math.cos(ang) * (r - 28), Math.sin(ang) * (r - 28));
+            }
+          }
+          ctx.restore();
+
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - r + 2);
+          ctx.lineTo(cx - 6, cy - r - 10);
+          ctx.lineTo(cx + 6, cy - r - 10);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = hasMag ? '#e6eef8' : '#64748b';
+          ctx.font = 'bold 20px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(hasMag ? `${hdgDeg.toFixed(1)}°` : 'N/A', cx, cy);
+        }
+
+        // ===== VL53L0X ToF GAUGE =====
+        function drawToF(tofMm, text) {
+          const ctx = tofCtx;
+          const w = ctx.canvas.width;
+          const h = ctx.canvas.height;
+          const cx = w / 2;
+          const cy = h - 22;
+          const r = 105;
+          const maxMm = 2000;
+
+          ctx.clearRect(0, 0, w, h);
+
+          ctx.strokeStyle = '#1e2a3f';
+          ctx.lineWidth = 18;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, Math.PI, Math.PI * 2);
+          ctx.stroke();
+
+          if (tofMm !== null) {
+            const frac = Math.max(0, Math.min(1, tofMm / maxMm));
+            ctx.strokeStyle = frac < 0.2 ? '#ef4444' : frac < 0.5 ? '#f59e0b' : '#22c55e';
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, Math.PI, Math.PI + frac * Math.PI);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#e6eef8';
+          ctx.font = 'bold 24px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(tofMm !== null ? `${tofMm} mm` : text, cx, cy - 28);
+
+          ctx.fillStyle = '#8ea0b8';
+          ctx.font = '11px sans-serif';
+          ctx.fillText('0', cx - r, cy + 16);
+          ctx.fillText('1000', cx, cy - r - 12);
+          ctx.fillText('2000 mm', cx + r, cy + 16);
+        }
+
+        // ===== IMU WAVEFORM =====
+        function drawWave() {
+          const ctx = waveCtx;
+          const w = ctx.canvas.width;
+          const h = ctx.canvas.height;
+          ctx.clearRect(0, 0, w, h);
+
+          ctx.strokeStyle = '#1b263a';
+          ctx.lineWidth = 1;
+          for (let i = 1; i < 4; i++) {
+            const y = (h / 4) * i;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+
+          if (waveHistory.length < 2) return;
+          const plot = (key, color) => {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            for (let i = 0; i < waveHistory.length; i++) {
+              const x = (i / (MAX_WAVE - 1)) * w;
+              const v = Math.max(-2.5, Math.min(2.5, waveHistory[i][key]));
+              const y = h / 2 - (v / 2.5) * (h * 0.45);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          };
+          plot('ax', '#ef4444');
+          plot('ay', '#22c55e');
+          plot('az', '#38bdf8');
+        }
+
+        // ===== GPS TRACK PLOT =====
+        function drawGps() {
+          const ctx = gpsCtx;
+          const w = ctx.canvas.width;
+          const h = ctx.canvas.height;
+          ctx.clearRect(0, 0, w, h);
+
+          ctx.strokeStyle = '#1b263a';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+          ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+          ctx.stroke();
+
+          if (gpsTrack.length === 0) {
+            ctx.fillStyle = '#64748b';
+            ctx.font = '12px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Waiting for GPS fix...', w / 2, h / 2);
+            return;
+          }
+
+          let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+          for (const p of gpsTrack) {
+            if (p.lat < minLat) minLat = p.lat;
+            if (p.lat > maxLat) maxLat = p.lat;
+            if (p.lng < minLng) minLng = p.lng;
+            if (p.lng > maxLng) maxLng = p.lng;
+          }
+          const latSpan = Math.max(maxLat - minLat, 0.0002);
+          const lngSpan = Math.max(maxLng - minLng, 0.0002);
+          const pad = 20;
+
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          gpsTrack.forEach((p, i) => {
+            const x = pad + ((p.lng - minLng) / lngSpan) * (w - pad * 2);
+            const y = h - pad - ((p.lat - minLat) / latSpan) * (h - pad * 2);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+
+          const last = gpsTrack[gpsTrack.length - 1];
+          const lx = pad + ((last.lng - minLng) / lngSpan) * (w - pad * 2);
+          const ly = h - pad - ((last.lat - minLat) / latSpan) * (h - pad * 2);
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // ===== AVIONICS ANNUNCIATOR =====
+        function setLamp(el, level) {
+          el.className = level ? `ann-lamp ${level}` : 'ann-lamp';
+        }
+
+        function updateAnnunciator() {
+          const alerts = [];
+          let hasCrit = false;
+          let hasWarn = false;
+
+          if (port || wifiActive || demoTimer) {
+            setLamp(lampLink, 'ok');
+          } else {
+            setLamp(lampLink, 'warn');
+            alerts.push('NO LINK — DISCONNECTED');
+            hasWarn = true;
+          }
+
+          setLamp(lampMpu, packetCount > 0 ? 'ok' : '');
+          if (Math.abs(state.roll) > 45 || Math.abs(state.pitch) > 35) {
+            setLamp(lampMpu, 'crit');
+            alerts.push('BANK/PITCH EXCESSIVE');
+            hasCrit = true;
+          }
+
+          if (state.hasMag) {
+            setLamp(lampMag, 'ok');
+          } else if (packetCount > 0) {
+            setLamp(lampMag, 'warn');
+            alerts.push('MAG DATA UNAVAILABLE');
+            hasWarn = true;
+          } else {
+            setLamp(lampMag, '');
+          }
+
+          if (state.tof !== null) {
+            if (state.tof < 300) {
+              setLamp(lampTof, 'crit');
+              alerts.push(`PROXIMITY ALERT: ${state.tof} mm`);
+              hasCrit = true;
+            } else {
+              setLamp(lampTof, 'ok');
+            }
+          } else if (packetCount > 0) {
+            setLamp(lampTof, 'warn');
+            alerts.push(`TOF: ${state.tofText.toUpperCase()}`);
+            hasWarn = true;
+          } else {
+            setLamp(lampTof, '');
+          }
+
+          if (state.lat !== null && state.sats >= 4) {
+            setLamp(lampGps, 'ok');
+          } else if (packetCount > 0) {
+            setLamp(lampGps, 'warn');
+            alerts.push(`GPS NO FIX (SATS: ${state.sats})`);
+            hasWarn = true;
+          } else {
+            setLamp(lampGps, '');
+          }
+
+          if (state.temp > 60) {
+            setLamp(lampTemp, 'crit');
+            alerts.push(`IMU HIGH TEMP: ${state.temp.toFixed(1)} °C`);
+            hasCrit = true;
+          } else if (state.temp > 50) {
+            setLamp(lampTemp, 'warn');
+            alerts.push(`IMU WARM: ${state.temp.toFixed(1)} °C`);
+            hasWarn = true;
+          } else if (packetCount > 0) {
+            setLamp(lampTemp, 'ok');
+          } else {
+            setLamp(lampTemp, '');
+          }
+
+          if (hasCrit) {
+            masterStatusBadge.textContent = 'MASTER WARN';
+            masterStatusBadge.style.color = '#ef4444';
+          } else if (hasWarn) {
+            masterStatusBadge.textContent = 'CAUTION';
+            masterStatusBadge.style.color = '#f59e0b';
+          } else if (packetCount > 0) {
+            masterStatusBadge.textContent = 'ALL NORMAL';
+            masterStatusBadge.style.color = '#22c55e';
+          } else {
+            masterStatusBadge.textContent = 'STANDBY';
+            masterStatusBadge.style.color = '#8ea0b8';
+          }
+
+          annAlerts.textContent = alerts.length > 0
+            ? alerts.join('\n')
+            : 'ALL SYSTEMS NOMINAL — NO ACTIVE WARNINGS';
+        }
+
+        // ===== RENDER LOOP =====
+        function render() {
+          updateStrobeLights(performance.now());
+          drawTargetingHud();
+
+          if (dirty) {
+            dirty = false;
+            drawAttitude(state.roll, state.pitch);
+            drawCompass(state.hdg, state.hasMag);
+            drawToF(state.tof, state.tofText);
+            drawWave();
+            drawGps();
+            updateAnnunciator();
+
+            statCount.textContent = packetCount;
+            statTemp.textContent = `${state.temp.toFixed(1)} °C`;
+            if (emaDt > 0) {
+              statDt.textContent = `${emaDt.toFixed(0)} ms`;
+              statHz.textContent = `${(1000 / emaDt).toFixed(1)} Hz`;
+            }
+
+            valAccelG.textContent = `${state.ax.toFixed(2)}, ${state.ay.toFixed(2)}, ${state.az.toFixed(2)}`;
+            valGyro.textContent = `${state.gx.toFixed(1)}, ${state.gy.toFixed(1)}, ${state.gz.toFixed(1)}`;
+            valMag.textContent = `${state.mx.toFixed(1)}, ${state.my.toFixed(1)}, ${state.mz.toFixed(1)}`;
+            valHdg.textContent = state.hasMag ? `${state.hdg.toFixed(1)}°` : 'N/A';
+            valHdgBadge.textContent = state.hasMag ? `${state.hdg.toFixed(0)}°` : '---°';
+            valTof.textContent = state.tof !== null ? `${state.tof} mm` : state.tofText;
+            valTofBadge.textContent = state.tof !== null ? `${state.tof} mm` : state.tofText;
+            valTofStatus.textContent = state.tofText;
+            valSatsBadge.textContent = `Sats: ${state.sats}`;
+
+            if (state.lat !== null && state.lng !== null) {
+              valGps.textContent = `${state.lat.toFixed(6)}, ${state.lng.toFixed(6)}`;
+              valGpsMeta.textContent = `${state.alt.toFixed(1)}m | ${state.spd.toFixed(1)} km/h | ${state.utc}`;
+            } else {
+              valGps.textContent = 'Waiting for fix';
+              valGpsMeta.textContent = `UTC: ${state.utc}`;
+            }
+          }
+
+          if (logDirty) {
+            logDirty = false;
+            logBox.textContent = logRing.join('\n');
+            logBox.scrollTop = logBox.scrollHeight;
+          }
+
+          requestAnimationFrame(render);
+        }
+
+        // ===== TELEMETRY TRANSPORT (WI-FI AP OVER IP + WEB SERIAL) =====
+        function normalizeApEndpoint(rawInput, proto) {
+          let host = (rawInput || '').trim();
+          if (!host) throw new Error('Enter an Access Point IP address or hostname (e.g. 192.168.10.7).');
+          host = host.replace(/^https?:\/\//i, '').replace(/^wss?:\/\//i, '');
+          const slashIdx = host.indexOf('/');
+          const baseHost = slashIdx >= 0 ? host.slice(0, slashIdx) : host;
+          const customPath = slashIdx >= 0 ? host.slice(slashIdx) : '';
+
+          if (proto === 'ws') {
+            const hasPort = /:\d+$/.test(baseHost);
+            const target = hasPort ? baseHost : `${baseHost}:81`;
+            const path = customPath || '/ws';
+            return `ws://${target}${path.startsWith('/') ? path : '/' + path}`;
+          }
+          if (proto === 'sse') {
+            const path = customPath || '/stream';
+            return `http://${baseHost}${path.startsWith('/') ? path : '/' + path}`;
+          }
+          const path = customPath || '/telemetry';
+          return `http://${baseHost}${path.startsWith('/') ? path : '/' + path}`;
+        }
+
+        function ingestWifiPayload(payload) {
+          if (!payload) return;
+          if (typeof payload === 'string') {
+            const trimmed = payload.trim();
+            if (!trimmed) return;
+            if (trimmed.startsWith('{')) {
+              try {
+                ingestWifiPayload(JSON.parse(trimmed));
+                return;
+              } catch (_) {}
+            }
+            for (const line of trimmed.split(/\r?\n/)) {
+              if (line.trim()) parseTelemetryLine(line.trim());
+            }
+            return;
+          }
+
+          if (typeof payload === 'object') {
+            if (typeof payload.raw === 'string') {
+              parseTelemetryLine(payload.raw);
+            }
+            const roll = Number(payload.roll ?? payload.r ?? state.roll);
+            const pitch = Number(payload.pitch ?? payload.p ?? state.pitch);
+            const hdg = payload.hdg ?? payload.heading;
+            const tof = payload.tof ?? payload.tof_mm;
+            const lat = payload.lat;
+            const lng = payload.lng ?? payload.lon;
+            const alt = payload.alt ?? payload.alt_m ?? state.alt;
+            const sats = payload.sats ?? state.sats;
+            const spd = payload.spd ?? payload.spd_kmh ?? state.spd;
+            const temp = payload.temp ?? payload.temp_c ?? state.temp;
+            const ax = payload.ax ?? state.ax;
+            const ay = payload.ay ?? state.ay;
+            const az = payload.az ?? state.az;
+            const gx = payload.gx ?? state.gx;
+            const gy = payload.gy ?? state.gy;
+            const gz = payload.gz ?? state.gz;
+            const mx = payload.mx ?? state.mx;
+            const my = payload.my ?? state.my;
+            const mz = payload.mz ?? state.mz;
+            const utc = payload.utc ?? state.utc;
+
+            const syntheticLine =
+              `Accel(g): [${Number(ax).toFixed(2)}, ${Number(ay).toFixed(2)}, ${Number(az).toFixed(2)}] | ` +
+              `Gyro(deg/s): [${Number(gx).toFixed(2)}, ${Number(gy).toFixed(2)}, ${Number(gz).toFixed(2)}] | ` +
+              `Temp: ${Number(temp).toFixed(2)} C | ` +
+              `Tilt(R/P): ${roll.toFixed(1)} / ${pitch.toFixed(1)} deg | ` +
+              (hdg !== undefined && hdg !== null
+                ? `Mag(uT): [${Number(mx).toFixed(2)}, ${Number(my).toFixed(2)}, ${Number(mz).toFixed(2)}] | Hdg: ${Number(hdg).toFixed(1)} deg | `
+                : '') +
+              (tof !== undefined && tof !== null ? `ToF: ${Math.round(Number(tof))} mm | ` : 'ToF: N/A | ') +
+              (lat !== undefined && lng !== undefined && lat !== null && lng !== null
+                ? `GPS: ${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)} | Alt: ${Number(alt).toFixed(1)}m | Sats: ${parseInt(sats, 10) || 0} | Spd: ${Number(spd).toFixed(1)} km/h | `
+                : `Sats: ${parseInt(sats, 10) || 0} | `) +
+              `UTC: ${utc}`;
+            parseTelemetryLine(syntheticLine);
+          }
+        }
+
+        function syncTransportUi() {
+          const isWifi = transportSelect.value === 'wifi';
+          apHostInput.style.display = isWifi ? '' : 'none';
+          wifiProtoSelect.style.display = isWifi ? '' : 'none';
+          baudSelect.style.display = isWifi ? 'none' : '';
+          if (!port && !wifiActive) {
+            connectBtn.textContent = isWifi ? 'Connect AP' : 'Connect Serial';
+          }
+        }
+
+        transportSelect.addEventListener('change', async () => {
+          if (port) await disconnectSerial();
+          if (wifiActive) await disconnectWifi();
+          syncTransportUi();
+        });
+
+        async function disconnectWifi() {
+          wifiActive = false;
+          if (wifiPollTimer) {
+            clearInterval(wifiPollTimer);
+            wifiPollTimer = null;
+          }
+          if (wifiAbortController) {
+            wifiAbortController.abort();
+            wifiAbortController = null;
+          }
+          if (wifiSocket) {
+            try {
+              wifiSocket.onclose = null;
+              wifiSocket.close();
+            } catch (_) {}
+            wifiSocket = null;
+          }
+          syncTransportUi();
+          connectBtn.classList.remove('danger');
+          connectBtn.classList.add('primary');
+          if (!port && !wifiActive) statConn.textContent = 'Disconnected';
+          dirty = true;
+        }
+
+        async function connectWifiAp() {
+          const proto = wifiProtoSelect.value;
+          const url = normalizeApEndpoint(apHostInput.value, proto);
+
+          if (proto === 'ws') {
+            await new Promise((resolve, reject) => {
+              let settled = false;
+              const ws = new WebSocket(url);
+              wifiSocket = ws;
+
+              ws.onopen = () => {
+                wifiActive = true;
+                connectBtn.textContent = 'Disconnect AP';
+                connectBtn.classList.remove('primary');
+                connectBtn.classList.add('danger');
+                statConn.textContent = `AP WS (${apHostInput.value.trim()})`;
+                showBanner(`Connected to AP WebSocket: ${url}`, 'ok');
+                dirty = true;
+                settled = true;
+                resolve();
+              };
+
+              ws.onmessage = (event) => {
+                ingestWifiPayload(event.data);
+              };
+
+              ws.onerror = () => {
+                if (!settled) {
+                  settled = true;
+                  reject(new Error(`WebSocket failed to connect to ${url}`));
+                }
+              };
+
+              ws.onclose = () => {
+                const wasActive = wifiActive;
+                disconnectWifi();
+                if (wasActive) showBanner('AP WebSocket closed.', 'info');
+              };
+            });
+            return;
+          }
+
+          if (proto === 'sse') {
+            wifiAbortController = new AbortController();
+            wifiActive = true;
+            connectBtn.textContent = 'Disconnect AP';
+            connectBtn.classList.remove('primary');
+            connectBtn.classList.add('danger');
+            statConn.textContent = `AP Stream (${apHostInput.value.trim()})`;
+            showBanner(`Streaming telemetry from ${url}`, 'ok');
+            dirty = true;
+
+            const resp = await fetch(url, { signal: wifiAbortController.signal, cache: 'no-store' });
+            if (!resp.ok || !resp.body) {
+              throw new Error(`HTTP ${resp.status} from ${url}`);
+            }
+            const readerStream = resp.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+            while (wifiActive) {
+              const { value, done } = await readerStream.read();
+              if (done) break;
+              if (value) {
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split(/\r?\n/);
+                buf = lines.pop() || '';
+                for (const line of lines) {
+                  const clean = line.replace(/^data:\s*/i, '').trim();
+                  if (clean) ingestWifiPayload(clean);
+                }
+              }
+            }
+            return;
+          }
+
+          // HTTP polling (/telemetry)
+          wifiActive = true;
+          connectBtn.textContent = 'Disconnect AP';
+          connectBtn.classList.remove('primary');
+          connectBtn.classList.add('danger');
+          statConn.textContent = `AP Poll (${apHostInput.value.trim()})`;
+          showBanner(`Polling telemetry from ${url} (10 Hz).`, 'ok');
+          dirty = true;
+
+          const pollOnce = async () => {
+            if (!wifiActive) return;
+            try {
+              const resp = await fetch(url, { cache: 'no-store' });
+              if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+              const text = await resp.text();
+              if (text && text.trim()) {
+                clearBanner();
+                ingestWifiPayload(text);
+              }
+            } catch (err) {
+              showBanner(`AP poll warning: ${err && err.message ? err.message : String(err)}`, 'error');
+            }
+          };
+          await pollOnce();
+          wifiPollTimer = setInterval(pollOnce, 100);
+        }
+
+        async function disconnectSerial() {
+          keepReading = false;
+          try {
+            if (reader) {
+              await reader.cancel();
+              reader.releaseLock();
+              reader = null;
+            }
+            if (port) {
+              await port.close();
+              port = null;
+            }
+          } catch (err) {
+            console.warn('Disconnect warning:', err);
+          }
+          syncTransportUi();
+          connectBtn.classList.remove('danger');
+          connectBtn.classList.add('primary');
+          if (!wifiActive) statConn.textContent = 'Disconnected';
+          dirty = true;
+        }
+
+        connectBtn.addEventListener('click', async () => {
+          if (wifiActive) {
+            await disconnectWifi();
+            showBanner('Wireless AP disconnected.', 'info');
+            return;
+          }
+          if (port) {
+            await disconnectSerial();
+            showBanner('Serial port disconnected.', 'info');
+            return;
+          }
+
+          stopDemo();
+          clearBanner();
+
+          if (transportSelect.value === 'wifi') {
+            try {
+              await connectWifiAp();
+            } catch (err) {
+              const msg = err && err.message ? err.message : String(err);
+              showBanner(`Wi-Fi AP error: ${msg}`, 'error');
+              await disconnectWifi();
+            }
+            return;
+          }
+
+          if (!('serial' in navigator)) {
+            showBanner('Web Serial API is not supported here. Use Chrome or Edge over HTTPS / localhost (or open the HTML file directly).', 'error');
+            return;
+          }
+
+          try {
+            port = await navigator.serial.requestPort();
+            const baudRate = parseInt(baudSelect.value, 10) || 115200;
+            await port.open({ baudRate });
+
+            connectBtn.textContent = 'Disconnect';
+            connectBtn.classList.remove('primary');
+            connectBtn.classList.add('danger');
+            statConn.textContent = `Connected (${baudRate})`;
+            showBanner(`Connected to serial port at ${baudRate} baud.`, 'ok');
+            dirty = true;
+
+            keepReading = true;
+            const decoder = new TextDecoderStream();
+            port.readable.pipeTo(decoder.writable).catch(() => {});
+            reader = decoder.readable.getReader();
+
+            let buffer = '';
+            while (keepReading) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (value) {
+                buffer += value;
+                const lines = buffer.split(/\r?\n/);
+                buffer = lines.pop() || '';
+                for (const l of lines) {
+                  if (l.trim()) parseTelemetryLine(l.trim());
+                }
+              }
+            }
+          } catch (err) {
+            const msg = err && err.message ? err.message : String(err);
+            showBanner(`Serial error: ${msg}`, 'error');
+            await disconnectSerial();
+          }
+        });
+
+        // ===== DEMO SIMULATOR =====
+        function stopDemo() {
+          if (demoTimer) {
+            clearInterval(demoTimer);
+            demoTimer = null;
+            demoBtn.textContent = 'Start Demo';
+            if (!port && !wifiActive) statConn.textContent = 'Disconnected';
+            dirty = true;
+          }
+        }
+
+        demoBtn.addEventListener('click', async () => {
+          if (demoTimer) {
+            stopDemo();
+            showBanner('Demo stopped.', 'info');
+            return;
+          }
+          if (port) await disconnectSerial();
+          if (wifiActive) await disconnectWifi();
+
+          let t = 0;
+          demoBtn.textContent = 'Stop Demo';
+          statConn.textContent = 'Demo Mode';
+          showBanner('Demo simulator running (10 Hz).', 'info');
+
+          demoTimer = setInterval(() => {
+            t += 0.1;
+            const roll = Math.sin(t * 0.8) * 28;
+            const pitch = Math.sin(t * 0.5) * 14;
+            const hdg = (t * 18) % 360;
+            const ax = Math.sin(t * 1.1) * 0.35;
+            const ay = Math.cos(t * 0.9) * 0.25;
+            const az = 0.98 + Math.sin(t * 2.0) * 0.06;
+            const tof = Math.round(650 + Math.sin(t * 0.7) * 520);
+            const lat = 22.4950 + Math.sin(t * 0.25) * 0.0004;
+            const lng = 88.3420 + Math.cos(t * 0.25) * 0.0004;
+            const line =
+              `Accel(m/s2): [${(ax * 9.81).toFixed(2)}, ${(ay * 9.81).toFixed(2)}, ${(az * 9.81).toFixed(2)}] | ` +
+              `Accel(g): [${ax.toFixed(2)}, ${ay.toFixed(2)}, ${az.toFixed(2)}] | ` +
+              `Gyro(deg/s): [${(Math.cos(t) * 12).toFixed(2)}, ${(Math.sin(t) * 8).toFixed(2)}, 2.50] | ` +
+              `Temp: ${(31.4 + Math.sin(t * 0.1) * 0.4).toFixed(2)} C | ` +
+              `Tilt(R/P): ${roll.toFixed(1)} / ${pitch.toFixed(1)} deg | ` +
+              `Mag(uT): [${(Math.cos(hdg * Math.PI / 180) * 32).toFixed(2)}, ${(Math.sin(hdg * Math.PI / 180) * 32).toFixed(2)}, -18.50] | ` +
+              `Hdg: ${hdg.toFixed(1)} deg | ` +
+              `ToF: ${tof} mm | ` +
+              `GPS: ${lat.toFixed(6)}, ${lng.toFixed(6)} | Alt: 14.2m | Sats: 8 | Spd: 12.4 km/h | UTC: 10:15:30`;
+            parseTelemetryLine(line);
+          }, 100);
+        });
+
+        // ===== LOG & CSV CONTROLS =====
+        pauseLogBtn.addEventListener('click', () => {
+          logPaused = !logPaused;
+          pauseLogBtn.textContent = logPaused ? 'Resume Log' : 'Pause Log';
+        });
+
+        clearLogBtn.addEventListener('click', () => {
+          logRing.length = 0;
+          logBox.textContent = '';
+        });
+
+        csvBtn.addEventListener('click', () => {
+          const blob = new Blob([csvRows.join('\n')], { type: 'text/csv' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `esp32_telemetry_${Date.now()}.csv`;
+          a.click();
+          URL.revokeObjectURL(url);
+        });
+
+        syncTransportUi();
+        updateAnnunciator();
+        requestAnimationFrame(render);
+      } catch (err) {
+        console.error('Dashboard init error:', err);
+        showBanner(`Init error: ${err && err.message ? err.message : String(err)}`, 'error');
+      }
+    });
+  </script>
+</body>
+</html>
